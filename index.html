@@ -1,0 +1,101 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>chopinator · issue #7 · codec bake-off (piano reconstruction)</title>
+<style>
+:root { color-scheme: dark; }
+body { margin:0; background:#0e1014; color:#e6e8eb;
+  font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; }
+.wrap { max-width:1000px; margin:0 auto; padding:32px 20px 80px; }
+h1 { font-size:23px; margin:0 0 4px; }
+.sub { color:#9aa3ad; margin:0 0 22px; font-size:14px; }
+.note { background:#16191f; border:1px solid #232831; border-radius:10px; padding:14px 16px;
+  font-size:14px; color:#c2c9d1; margin-bottom:24px; }
+.card { background:#14171d; border:1px solid #232831; border-radius:14px; padding:16px 18px 18px; margin-bottom:16px; }
+.card h2 { font-size:16px; margin:0 0 12px; }
+.grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:12px; }
+.opt { background:#0e1014; border:1px solid #2a313c; border-radius:10px; padding:10px 12px 12px; }
+.opt.raw { border-color:#e6e8eb; }
+.opt.floor { border-color:#d62728; }
+.opt.cand { border-color:#2ca02c; }
+.opt .lbl { font-weight:600; font-size:13px; margin-bottom:6px; }
+audio { width:100%; }
+img { width:100%; border-radius:10px; border:1px solid #232831; margin:8px 0 4px; }
+table { border-collapse:collapse; width:100%; font-size:13px; margin:6px 0 4px; }
+th,td { border:1px solid #232831; padding:6px 8px; text-align:right; }
+th:first-child,td:first-child { text-align:left; }
+th { background:#16191f; color:#c2c9d1; }
+code { background:#1a1e26; padding:1px 5px; border-radius:4px; font-size:13px; }
+.legend span { display:inline-block; margin-right:14px; font-size:12px; }
+.sw { display:inline-block; width:11px; height:11px; border-radius:3px; vertical-align:middle; margin-right:4px; }
+</style></head><body><div class="wrap">
+<h1>Codec bake-off — solo-piano reconstruction (issue #7)</h1>
+<p class="sub">Read-only research · encode→decode round-trip · no model training.
+Source: <b>Kimiko Ishizaka — Bach Goldberg Variations</b> (CC0 public domain, 96 kHz/24-bit studio master).</p>
+<div class="note">
+<b>How to use:</b> for each piece, play the <b>RAW</b> reference, then compare each codec's reconstruction.
+<span class="legend"><br><span class="sw" style="background:#e6e8eb"></span>raw
+<span class="sw" style="background:#d62728"></span>current model floor (EnCodec-24k@4cb)
+<span class="sw" style="background:#2ca02c"></span>candidate upgrades</span><br>
+The current model listens to EnCodec-24k @4cb (3 kbps, band-limited to 8 kHz). The question: do the
+44.1 kHz candidates give an <b>audible</b> improvement worth a full dataset re-encode?
+</div>
+
+<div class="card"><h2>Reconstruction fidelity vs raw — KAD (lower = closer to real audio)</h2>
+<table><tr><th>codec</th><th>clap KAD*</th><th>panns KAD†</th><th>SR</th><th>kbps</th><th>frame rate</th>
+<th>#cb</th><th>vocab</th><th>tok/s (flat)</th><th>delay pos/s‡</th></tr>
+<tr><td>snac_44k</td><td>7.0</td><td>77.15</td><td>44k</td><td>2.64</td><td>multi-scale</td><td>4</td><td>4096</td><td>220.0</td><td>multi-scale</td></tr>
+<tr><td>dac_44k</td><td>8.4</td><td>39.86</td><td>44k</td><td>7.75</td><td>86.13 Hz</td><td>9</td><td>1024</td><td>775.2</td><td>86.1</td></tr>
+<tr><td>encodec_48k</td><td>11.33</td><td>41.46</td><td>48k</td><td>12.12</td><td>151.5 Hz</td><td>8</td><td>1024</td><td>1212.0</td><td>151.5</td></tr>
+<tr><td>encodec_24k_4cb</td><td>24.19</td><td>94.73</td><td>24k</td><td>3.0</td><td>75.0 Hz</td><td>4</td><td>1024</td><td>300.0</td><td>75.0</td></tr>
+<tr><td>encodec_24k_8cb</td><td>24.27</td><td>76.86</td><td>24k</td><td>6.0</td><td>75.0 Hz</td><td>8</td><td>1024</td><td>600.0</td><td>75.0</td></tr>
+<tr><td>mimi_32</td><td>43.05</td><td>nan</td><td>24k</td><td>4.4</td><td>12.5 Hz</td><td>32</td><td>2048</td><td>400.0</td><td>12.5</td></tr>
+<tr><td>mimi</td><td>53.8</td><td>105.36</td><td>24k</td><td>1.1</td><td>12.5 Hz</td><td>8</td><td>2048</td><td>100.0</td><td>12.5</td></tr></table>
+<p class="sub">*clap-laion-music (48 kHz, sees full band). †panns-cnn14-16k (16 kHz, ≤8 kHz band only).
+‡Under the <b>already-adopted delay pattern</b>, LM sequence length = frame rate (one position = one frame,
+all codebooks predicted per position). DAC-44k's 86 pos/s ≈ the current 75 pos/s — nearly free.</p></div>
+
+<div class="card"><h2>The recoverable band (bright corpus source)</h2>
+<img src="psd_wall.png">
+<p class="sub">On a bright <i>corpus</i> source, DAC-44k / SNAC-44k / EnCodec-48k track real piano energy out to the
+~15.5 kHz Opus ceiling of the YouTube-sourced corpus; Mimi reaches ~12 kHz (24 kHz model);
+EnCodec-24k@4cb produces only quantization noise above 8 kHz. All HF sits ~-55 dB, so the "air" is subtle.</p></div>
+
+<div class="card"><h2>Mean reconstruction spectra (CC0 Goldberg set)</h2><img src="psd.png"></div>
+
+<div class="card"><h2>Aria — soft, sparse</h2><div class="grid"><div class="opt raw"><div class="lbl">RAW reference</div>
+          <audio controls preload="none" src="audio/aria_01__c0__raw.wav"></audio></div><div class="opt floor"><div class="lbl">EnCodec-24k @4cb (CURRENT FLOOR, 3kbps)</div>
+          <audio controls preload="none" src="audio/aria_01__c0__encodec_24k_4cb.wav"></audio></div><div class="opt old"><div class="lbl">EnCodec-24k @8cb (6kbps)</div>
+          <audio controls preload="none" src="audio/aria_01__c0__encodec_24k_8cb.wav"></audio></div><div class="opt cand"><div class="lbl">Mimi @8q (1.1kbps, 12.5Hz)</div>
+          <audio controls preload="none" src="audio/aria_01__c0__mimi.wav"></audio></div><div class="opt cand"><div class="lbl">DAC-44.1k @9cb (7.8kbps)</div>
+          <audio controls preload="none" src="audio/aria_01__c0__dac_44k.wav"></audio></div><div class="opt cand"><div class="lbl">SNAC-44k (2.6kbps, hierarchical)</div>
+          <audio controls preload="none" src="audio/aria_01__c0__snac_44k.wav"></audio></div><div class="opt cand"><div class="lbl">EnCodec-48k @8cb (12kbps)</div>
+          <audio controls preload="none" src="audio/aria_01__c0__encodec_48k.wav"></audio></div></div></div><div class="card"><h2>Variatio 5 — fast, bright</h2><div class="grid"><div class="opt raw"><div class="lbl">RAW reference</div>
+          <audio controls preload="none" src="audio/var05_fast__c0__raw.wav"></audio></div><div class="opt floor"><div class="lbl">EnCodec-24k @4cb (CURRENT FLOOR, 3kbps)</div>
+          <audio controls preload="none" src="audio/var05_fast__c0__encodec_24k_4cb.wav"></audio></div><div class="opt old"><div class="lbl">EnCodec-24k @8cb (6kbps)</div>
+          <audio controls preload="none" src="audio/var05_fast__c0__encodec_24k_8cb.wav"></audio></div><div class="opt cand"><div class="lbl">Mimi @8q (1.1kbps, 12.5Hz)</div>
+          <audio controls preload="none" src="audio/var05_fast__c0__mimi.wav"></audio></div><div class="opt cand"><div class="lbl">DAC-44.1k @9cb (7.8kbps)</div>
+          <audio controls preload="none" src="audio/var05_fast__c0__dac_44k.wav"></audio></div><div class="opt cand"><div class="lbl">SNAC-44k (2.6kbps, hierarchical)</div>
+          <audio controls preload="none" src="audio/var05_fast__c0__snac_44k.wav"></audio></div><div class="opt cand"><div class="lbl">EnCodec-48k @8cb (12kbps)</div>
+          <audio controls preload="none" src="audio/var05_fast__c0__encodec_48k.wav"></audio></div></div></div><div class="card"><h2>Variatio 16 Ouverture — dotted, loud</h2><div class="grid"><div class="opt raw"><div class="lbl">RAW reference</div>
+          <audio controls preload="none" src="audio/var16_ouverture__c0__raw.wav"></audio></div><div class="opt floor"><div class="lbl">EnCodec-24k @4cb (CURRENT FLOOR, 3kbps)</div>
+          <audio controls preload="none" src="audio/var16_ouverture__c0__encodec_24k_4cb.wav"></audio></div><div class="opt old"><div class="lbl">EnCodec-24k @8cb (6kbps)</div>
+          <audio controls preload="none" src="audio/var16_ouverture__c0__encodec_24k_8cb.wav"></audio></div><div class="opt cand"><div class="lbl">Mimi @8q (1.1kbps, 12.5Hz)</div>
+          <audio controls preload="none" src="audio/var16_ouverture__c0__mimi.wav"></audio></div><div class="opt cand"><div class="lbl">DAC-44.1k @9cb (7.8kbps)</div>
+          <audio controls preload="none" src="audio/var16_ouverture__c0__dac_44k.wav"></audio></div><div class="opt cand"><div class="lbl">SNAC-44k (2.6kbps, hierarchical)</div>
+          <audio controls preload="none" src="audio/var16_ouverture__c0__snac_44k.wav"></audio></div><div class="opt cand"><div class="lbl">EnCodec-48k @8cb (12kbps)</div>
+          <audio controls preload="none" src="audio/var16_ouverture__c0__encodec_48k.wav"></audio></div></div></div><div class="card"><h2>Variatio 25 — slow adagio, expressive</h2><div class="grid"><div class="opt raw"><div class="lbl">RAW reference</div>
+          <audio controls preload="none" src="audio/var25_adagio__c0__raw.wav"></audio></div><div class="opt floor"><div class="lbl">EnCodec-24k @4cb (CURRENT FLOOR, 3kbps)</div>
+          <audio controls preload="none" src="audio/var25_adagio__c0__encodec_24k_4cb.wav"></audio></div><div class="opt old"><div class="lbl">EnCodec-24k @8cb (6kbps)</div>
+          <audio controls preload="none" src="audio/var25_adagio__c0__encodec_24k_8cb.wav"></audio></div><div class="opt cand"><div class="lbl">Mimi @8q (1.1kbps, 12.5Hz)</div>
+          <audio controls preload="none" src="audio/var25_adagio__c0__mimi.wav"></audio></div><div class="opt cand"><div class="lbl">DAC-44.1k @9cb (7.8kbps)</div>
+          <audio controls preload="none" src="audio/var25_adagio__c0__dac_44k.wav"></audio></div><div class="opt cand"><div class="lbl">SNAC-44k (2.6kbps, hierarchical)</div>
+          <audio controls preload="none" src="audio/var25_adagio__c0__snac_44k.wav"></audio></div><div class="opt cand"><div class="lbl">EnCodec-48k @8cb (12kbps)</div>
+          <audio controls preload="none" src="audio/var25_adagio__c0__encodec_48k.wav"></audio></div></div></div><div class="card"><h2>Variatio 29 — chordal, virtuosic</h2><div class="grid"><div class="opt raw"><div class="lbl">RAW reference</div>
+          <audio controls preload="none" src="audio/var29_loud__c0__raw.wav"></audio></div><div class="opt floor"><div class="lbl">EnCodec-24k @4cb (CURRENT FLOOR, 3kbps)</div>
+          <audio controls preload="none" src="audio/var29_loud__c0__encodec_24k_4cb.wav"></audio></div><div class="opt old"><div class="lbl">EnCodec-24k @8cb (6kbps)</div>
+          <audio controls preload="none" src="audio/var29_loud__c0__encodec_24k_8cb.wav"></audio></div><div class="opt cand"><div class="lbl">Mimi @8q (1.1kbps, 12.5Hz)</div>
+          <audio controls preload="none" src="audio/var29_loud__c0__mimi.wav"></audio></div><div class="opt cand"><div class="lbl">DAC-44.1k @9cb (7.8kbps)</div>
+          <audio controls preload="none" src="audio/var29_loud__c0__dac_44k.wav"></audio></div><div class="opt cand"><div class="lbl">SNAC-44k (2.6kbps, hierarchical)</div>
+          <audio controls preload="none" src="audio/var29_loud__c0__snac_44k.wav"></audio></div><div class="opt cand"><div class="lbl">EnCodec-48k @8cb (12kbps)</div>
+          <audio controls preload="none" src="audio/var29_loud__c0__encodec_48k.wav"></audio></div></div></div>
+</div></body></html>
